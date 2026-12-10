@@ -1,0 +1,128 @@
+{
+  "num_words": 12,
+  "num_pairs": 24,
+  "word_correlations_with_is_third_option": {
+    "length": 0.2937,
+    "vowel_count": -0.2949,
+    "consonant_count": 0.5734,
+    "vowel_ratio": -0.6207,
+    "unique_char_ratio": 0.0853,
+    "ascii_mean": 0.2101,
+    "ascii_std": 0.0743,
+    "first_char_ord": 0.3291,
+    "last_char_ord": -0.2205,
+    "has_double_letter": -0.125
+  },
+  "grouped_word_means_by_role": {
+    "conventional_option": {
+      "length": 4.75,
+      "vowel_count": 2.0,
+      "consonant_count": 2.75,
+      "vowel_ratio": 0.4098,
+      "unique_char_ratio": 0.8842,
+      "ascii_mean": 11.0473,
+      "ascii_std": 4.9703,
+      "first_char_ord": 6.25,
+      "last_char_ord": 12.25,
+      "has_double_letter": 0.375
+    },
+    "third_option": {
+      "length": 5.75,
+      "vowel_count": 1.5,
+      "consonant_count": 4.25,
+      "vowel_ratio": 0.2589,
+      "unique_char_ratio": 0.9062,
+      "ascii_mean": 12.4509,
+      "ascii_std": 5.2611,
+      "first_char_ord": 11.0,
+      "last_char_ord": 9.5,
+      "has_double_letter": 0.25
+    }
+  },
+  "pair_correlations_with_target_is_third": {
+    "len_a": -0.1468,
+    "len_b": -0.1468,
+    "len_c": 0.2937,
+    "len_diff_ab": -0.0,
+    "len_mean_ab": -0.1604,
+    "vowel_ratio_c": -0.6207,
+    "jaccard_ab": -0.0373,
+    "jaccard_ac": 0.0186,
+    "jaccard_bc": 0.0186,
+    "lev_ab": -0.1868,
+    "lev_ac": 0.0934,
+    "lev_bc": 0.0934
+  },
+  "triplet_comparisons": [
+    {
+      "triplet_id": 1,
+      "third_word": "pord",
+      "conventional_words": [
+        "hot",
+        "cold"
+      ],
+      "third_length": 4,
+      "conventional_mean_length": 3.5,
+      "third_vowel_ratio": 0.25,
+      "conventional_mean_vowel_ratio": 0.2916
+    },
+    {
+      "triplet_id": 2,
+      "third_word": "gwipping",
+      "conventional_words": [
+        "awake",
+        "asleep"
+      ],
+      "third_length": 8,
+      "conventional_mean_length": 5.5,
+      "third_vowel_ratio": 0.25,
+      "conventional_mean_vowel_ratio": 0.55
+    },
+    {
+      "triplet_id": 3,
+      "third_word": "bonk",
+      "conventional_words": [
+        "sun",
+        "moon"
+      ],
+      "third_length": 4,
+      "conventional_mean_length": 3.5,
+      "third_vowel_ratio": 0.25,
+      "conventional_mean_vowel_ratio": 0.4166
+    },
+    {
+      "triplet_id": 4,
+      "third_word": "sicnorp",
+      "conventional_words": [
+        "accept",
+        "decline"
+      ],
+      "third_length": 7,
+      "conventional_mean_length": 6.5,
+      "third_vowel_ratio": 0.2857,
+      "conventional_mean_vowel_ratio": 0.381
+    }
+  ],
+  "top_word_signals": [
+    [
+      "vowel_ratio",
+      -0.6207
+    ],
+    [
+      "consonant_count",
+      0.5734
+    ],
+    [
+      "first_char_ord",
+      0.3291
+    ],
+    [
+      "vowel_count",
+      -0.2949
+    ],
+    [
+      "length",
+      0.2937
+    ]
+  ]
+}

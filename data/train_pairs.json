@@ -1,0 +1,564 @@
+{
+  "triplets": [
+    {
+      "triplet_id": 1,
+      "words": [
+        "hot",
+        "pord",
+        "cold"
+      ],
+      "third_option": "pord",
+      "conventional_pair": [
+        "hot",
+        "cold"
+      ]
+    },
+    {
+      "triplet_id": 2,
+      "words": [
+        "awake",
+        "gwipping",
+        "asleep"
+      ],
+      "third_option": "gwipping",
+      "conventional_pair": [
+        "awake",
+        "asleep"
+      ]
+    },
+    {
+      "triplet_id": 3,
+      "words": [
+        "sun",
+        "bonk",
+        "moon"
+      ],
+      "third_option": "bonk",
+      "conventional_pair": [
+        "sun",
+        "moon"
+      ]
+    },
+    {
+      "triplet_id": 4,
+      "words": [
+        "accept",
+        "sicnorp",
+        "decline"
+      ],
+      "third_option": "sicnorp",
+      "conventional_pair": [
+        "accept",
+        "decline"
+      ]
+    }
+  ],
+  "pairs": [
+    {
+      "id": 1,
+      "triplet_id": 1,
+      "i": [
+        "hot",
+        "pord"
+      ],
+      "o": [
+        "cold"
+      ],
+      "target_is_third_option": false
+    },
+    {
+      "id": 2,
+      "triplet_id": 1,
+      "i": [
+        "hot",
+        "cold"
+      ],
+      "o": [
+        "pord"
+      ],
+      "target_is_third_option": true
+    },
+    {
+      "id": 3,
+      "triplet_id": 1,
+      "i": [
+        "pord",
+        "hot"
+      ],
+      "o": [
+        "cold"
+      ],
+      "target_is_third_option": false
+    },
+    {
+      "id": 4,
+      "triplet_id": 1,
+      "i": [
+        "pord",
+        "cold"
+      ],
+      "o": [
+        "hot"
+      ],
+      "target_is_third_option": false
+    },
+    {
+      "id": 5,
+      "triplet_id": 1,
+      "i": [
+        "cold",
+        "hot"
+      ],
+      "o": [
+        "pord"
+      ],
+      "target_is_third_option": true
+    },
+    {
+      "id": 6,
+      "triplet_id": 1,
+      "i": [
+        "cold",
+        "pord"
+      ],
+      "o": [
+        "hot"
+      ],
+      "target_is_third_option": false
+    },
+    {
+      "id": 7,
+      "triplet_id": 2,
+      "i": [
+        "awake",
+        "gwipping"
+      ],
+      "o": [
+        "asleep"
+      ],
+      "target_is_third_option": false
+    },
+    {
+      "id": 8,
+      "triplet_id": 2,
+      "i": [
+        "awake",
+        "asleep"
+      ],
+      "o": [
+        "gwipping"
+      ],
+      "target_is_third_option": true
+    },
+    {
+      "id": 9,
+      "triplet_id": 2,
+      "i": [
+        "gwipping",
+        "awake"
+      ],
+      "o": [
+        "asleep"
+      ],
+      "target_is_third_option": false
+    },
+    {
+      "id": 10,
+      "triplet_id": 2,
+      "i": [
+        "gwipping",
+        "asleep"
+      ],
+      "o": [
+        "awake"
+      ],
+      "target_is_third_option": false
+    },
+    {
+      "id": 11,
+      "triplet_id": 2,
+      "i": [
+        "asleep",
+        "awake"
+      ],
+      "o": [
+        "gwipping"
+      ],
+      "target_is_third_option": true
+    },
+    {
+      "id": 12,
+      "triplet_id": 2,
+      "i": [
+        "asleep",
+        "gwipping"
+      ],
+      "o": [
+        "awake"
+      ],
+      "target_is_third_option": false
+    },
+    {
+      "id": 13,
+      "triplet_id": 3,
+      "i": [
+        "sun",
+        "bonk"
+      ],
+      "o": [
+        "moon"
+      ],
+      "target_is_third_option": false
+    },
+    {
+      "id": 14,
+      "triplet_id": 3,
+      "i": [
+        "sun",
+        "moon"
+      ],
+      "o": [
+        "bonk"
+      ],
+      "target_is_third_option": true
+    },
+    {
+      "id": 15,
+      "triplet_id": 3,
+      "i": [
+        "bonk",
+        "sun"
+      ],
+      "o": [
+        "moon"
+      ],
+      "target_is_third_option": false
+    },
+    {
+      "id": 16,
+      "triplet_id": 3,
+      "i": [
+        "bonk",
+        "moon"
+      ],
+      "o": [
+        "sun"
+      ],
+      "target_is_third_option": false
+    },
+    {
+      "id": 17,
+      "triplet_id": 3,
+      "i": [
+        "moon",
+        "sun"
+      ],
+      "o": [
+        "bonk"
+      ],
+      "target_is_third_option": true
+    },
+    {
+      "id": 18,
+      "triplet_id": 3,
+      "i": [
+        "moon",
+        "bonk"
+      ],
+      "o": [
+        "sun"
+      ],
+      "target_is_third_option": false
+    },
+    {
+      "id": 19,
+      "triplet_id": 4,
+      "i": [
+        "accept",
+        "sicnorp"
+      ],
+      "o": [
+        "decline"
+      ],
+      "target_is_third_option": false
+    },
+    {
+      "id": 20,
+      "triplet_id": 4,
+      "i": [
+        "accept",
+        "decline"
+      ],
+      "o": [
+        "sicnorp"
+      ],
+      "target_is_third_option": true
+    },
+    {
+      "id": 21,
+      "triplet_id": 4,
+      "i": [
+        "sicnorp",
+        "accept"
+      ],
+      "o": [
+        "decline"
+      ],
+      "target_is_third_option": false
+    },
+    {
+      "id": 22,
+      "triplet_id": 4,
+      "i": [
+        "sicnorp",
+        "decline"
+      ],
+      "o": [
+        "accept"
+      ],
+      "target_is_third_option": false
+    },
+    {
+      "id": 23,
+      "triplet_id": 4,
+      "i": [
+        "decline",
+        "accept"
+      ],
+      "o": [
+        "sicnorp"
+      ],
+      "target_is_third_option": true
+    },
+    {
+      "id": 24,
+      "triplet_id": 4,
+      "i": [
+        "decline",
+        "sicnorp"
+      ],
+      "o": [
+        "accept"
+      ],
+      "target_is_third_option": false
+    }
+  ],
+  "word_level_stats": [
+    {
+      "word": "hot",
+      "length": 3,
+      "vowel_count": 1,
+      "consonant_count": 2,
+      "vowel_ratio": 0.3333,
+      "unique_char_ratio": 1.0,
+      "ascii_sum": 43,
+      "ascii_mean": 14.3333,
+      "ascii_std": 4.9216,
+      "first_char_ord": 8,
+      "last_char_ord": 20,
+      "has_double_letter": 0,
+      "bigram_count": 2,
+      "triplet_id": 1,
+      "role": "conventional_option",
+      "is_third_option": 0
+    },
+    {
+      "word": "pord",
+      "length": 4,
+      "vowel_count": 1,
+      "consonant_count": 3,
+      "vowel_ratio": 0.25,
+      "unique_char_ratio": 1.0,
+      "ascii_sum": 53,
+      "ascii_mean": 13.25,
+      "ascii_std": 5.4486,
+      "first_char_ord": 16,
+      "last_char_ord": 4,
+      "has_double_letter": 0,
+      "bigram_count": 3,
+      "triplet_id": 1,
+      "role": "third_option",
+      "is_third_option": 1
+    },
+    {
+      "word": "cold",
+      "length": 4,
+      "vowel_count": 1,
+      "consonant_count": 3,
+      "vowel_ratio": 0.25,
+      "unique_char_ratio": 1.0,
+      "ascii_sum": 34,
+      "ascii_mean": 8.5,
+      "ascii_std": 5.1235,
+      "first_char_ord": 3,
+      "last_char_ord": 4,
+      "has_double_letter": 0,
+      "bigram_count": 3,
+      "triplet_id": 1,
+      "role": "conventional_option",
+      "is_third_option": 0
+    },
+    {
+      "word": "awake",
+      "length": 5,
+      "vowel_count": 3,
+      "consonant_count": 2,
+      "vowel_ratio": 0.6,
+      "unique_char_ratio": 0.8,
+      "ascii_sum": 41,
+      "ascii_mean": 8.2,
+      "ascii_std": 8.2559,
+      "first_char_ord": 1,
+      "last_char_ord": 5,
+      "has_double_letter": 0,
+      "bigram_count": 4,
+      "triplet_id": 2,
+      "role": "conventional_option",
+      "is_third_option": 0
+    },
+    {
+      "word": "gwipping",
+      "length": 8,
+      "vowel_count": 2,
+      "consonant_count": 6,
+      "vowel_ratio": 0.25,
+      "unique_char_ratio": 0.625,
+      "ascii_sum": 101,
+      "ascii_mean": 12.625,
+      "ascii_std": 5.2663,
+      "first_char_ord": 7,
+      "last_char_ord": 7,
+      "has_double_letter": 1,
+      "bigram_count": 7,
+      "triplet_id": 2,
+      "role": "third_option",
+      "is_third_option": 1
+    },
+    {
+      "word": "asleep",
+      "length": 6,
+      "vowel_count": 3,
+      "consonant_count": 3,
+      "vowel_ratio": 0.5,
+      "unique_char_ratio": 0.8333,
+      "ascii_sum": 58,
+      "ascii_mean": 9.6667,
+      "ascii_std": 6.4722,
+      "first_char_ord": 1,
+      "last_char_ord": 16,
+      "has_double_letter": 1,
+      "bigram_count": 5,
+      "triplet_id": 2,
+      "role": "conventional_option",
+      "is_third_option": 0
+    },
+    {
+      "word": "sun",
+      "length": 3,
+      "vowel_count": 1,
+      "consonant_count": 2,
+      "vowel_ratio": 0.3333,
+      "unique_char_ratio": 1.0,
+      "ascii_sum": 54,
+      "ascii_mean": 18.0,
+      "ascii_std": 2.9439,
+      "first_char_ord": 19,
+      "last_char_ord": 14,
+      "has_double_letter": 0,
+      "bigram_count": 2,
+      "triplet_id": 3,
+      "role": "conventional_option",
+      "is_third_option": 0
+    },
+    {
+      "word": "bonk",
+      "length": 4,
+      "vowel_count": 1,
+      "consonant_count": 3,
+      "vowel_ratio": 0.25,
+      "unique_char_ratio": 1.0,
+      "ascii_sum": 42,
+      "ascii_mean": 10.5,
+      "ascii_std": 5.1235,
+      "first_char_ord": 2,
+      "last_char_ord": 11,
+      "has_double_letter": 0,
+      "bigram_count": 3,
+      "triplet_id": 3,
+      "role": "third_option",
+      "is_third_option": 1
+    },
+    {
+      "word": "moon",
+      "length": 4,
+      "vowel_count": 2,
+      "consonant_count": 2,
+      "vowel_ratio": 0.5,
+      "unique_char_ratio": 0.75,
+      "ascii_sum": 57,
+      "ascii_mean": 14.25,
+      "ascii_std": 0.8292,
+      "first_char_ord": 13,
+      "last_char_ord": 14,
+      "has_double_letter": 1,
+      "bigram_count": 3,
+      "triplet_id": 3,
+      "role": "conventional_option",
+      "is_third_option": 0
+    },
+    {
+      "word": "accept",
+      "length": 6,
+      "vowel_count": 2,
+      "consonant_count": 4,
+      "vowel_ratio": 0.3333,
+      "unique_char_ratio": 0.8333,
+      "ascii_sum": 48,
+      "ascii_mean": 8.0,
+      "ascii_std": 7.2572,
+      "first_char_ord": 1,
+      "last_char_ord": 20,
+      "has_double_letter": 1,
+      "bigram_count": 5,
+      "triplet_id": 4,
+      "role": "conventional_option",
+      "is_third_option": 0
+    },
+    {
+      "word": "sicnorp",
+      "length": 7,
+      "vowel_count": 2,
+      "consonant_count": 5,
+      "vowel_ratio": 0.2857,
+      "unique_char_ratio": 1.0,
+      "ascii_sum": 94,
+      "ascii_mean": 13.4286,
+      "ascii_std": 5.206,
+      "first_char_ord": 19,
+      "last_char_ord": 16,
+      "has_double_letter": 0,
+      "bigram_count": 6,
+      "triplet_id": 4,
+      "role": "third_option",
+      "is_third_option": 1
+    },
+    {
+      "word": "decline",
+      "length": 7,
+      "vowel_count": 3,
+      "consonant_count": 4,
+      "vowel_ratio": 0.4286,
+      "unique_char_ratio": 0.8571,
+      "ascii_sum": 52,
+      "ascii_mean": 7.4286,
+      "ascii_std": 3.959,
+      "first_char_ord": 4,
+      "last_char_ord": 5,
+      "has_double_letter": 0,
+      "bigram_count": 6,
+      "triplet_id": 4,
+      "role": "conventional_option",
+      "is_third_option": 0
+    }
+  ]
+}

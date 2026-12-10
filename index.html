@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Third Option Inventer — The pordest website in town</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="hero">
+        <div>
+          <span class="kicker">The pordest website in town</span>
+          <h1>Third Option Inventer</h1>
+          <p class="tagline">
+            Zero-dependency browser <code class="mono">.safetensors</code> inference for
+            <code class="mono">slorp(a, b) &rarr; c</code>
+          </p>
+        </div>
+
+        <div class="status-box">
+          <div id="status-pill" class="status-pill">
+            <span class="status-dot"></span>
+            <span id="status-text">Loading safetensors...</span>
+          </div>
+          <label class="file-btn">
+            Load local .safetensors
+            <input id="model-file" type="file" accept=".safetensors" />
+          </label>
+        </div>
+      </header>
+
+      <section class="grid">
+        <article class="panel offset-border">
+          <h2>
+            <span>Neural Slorp Engine</span>
+            <span class="mono" style="font-size: 0.78rem; color: var(--text-dim)">SlorpCharNet</span>
+          </h2>
+
+          <div class="inputs-row">
+            <label class="field">
+              Option A
+              <input id="input-a" type="text" value="cold" placeholder="e.g. cold" />
+            </label>
+            <button id="swap-btn" class="btn-swap" type="button" title="Swap A and B">
+              &harr;
+            </button>
+            <label class="field">
+              Option B
+              <input id="input-b" type="text" value="hot" placeholder="e.g. hot" />
+            </label>
+          </div>
+
+          <div class="actions-row">
+            <button id="run-btn" class="btn-primary" type="button" disabled>
+              Invent Third Option
+            </button>
+            <span style="font-size: 0.82rem; color: var(--text-dim)">
+              Runs purely in browser JS from Colab-trained weights.
+            </span>
+          </div>
+
+          <div id="presets" class="presets"></div>
+
+          <div id="notice-box" class="notice" hidden></div>
+
+          <div class="result-stage">
+            <div class="result-cards">
+              <div class="output-box">
+                <div class="output-label">Known-Vocab Prediction</div>
+                <div id="top-word" class="output-word">-</div>
+                <div id="top-conf" style="font-size: 0.8rem; color: var(--text-dim)"></div>
+              </div>
+              <div class="output-box invented">
+                <div class="output-label">Character-Decoded Text</div>
+                <div id="invented-word" class="output-word">-</div>
+                <div style="font-size: 0.8rem; color: var(--text-dim)">
+                  Learned from character embeddings
+                </div>
+              </div>
+            </div>
+
+            <div id="prob-list" class="prob-list"></div>
+          </div>
+        </article>
+
+        <aside style="display: flex; flex-direction: column; gap: 1.5rem">
+          <article class="panel">
+            <h2>
+              <span>Known Triplets</span>
+              <span class="mono" style="font-size: 0.76rem; color: var(--offset-coral)">third_options_so_far</span>
+            </h2>
+            <div id="triplets-box" class="triplet-list"></div>
+          </article>
+
+          <article class="panel">
+            <h2>
+              <span>Experiment 1: Overfit</span>
+              <span class="mono" style="font-size: 0.76rem; color: var(--green-bright)">Colab DNN</span>
+            </h2>
+            <div id="metrics-box" class="metric-grid"></div>
+          </article>
+
+          <article class="panel">
+            <h2>
+              <span>Textual Correlation</span>
+              <span class="mono" style="font-size: 0.76rem; color: var(--offset-amber)">Data Science</span>
+            </h2>
+            <div id="ds-box" class="triplet-list"></div>
+          </article>
+        </aside>
+      </section>
+
+      <footer>
+        <span>Third Option Inventer &middot; Pure ES Module JS Safetensors Engine</span>
+        <span>Theme: Pord Emerald Green &times; Offsetting Persimmon-Plum</span>
+      </footer>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

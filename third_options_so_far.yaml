@@ -1,0 +1,10 @@
+---
+1: ["hot", "pord", "cold"]
+2: ["awake", "gwipping", "asleep"]
+3: ["sun", "bonk", "moon"]
+4: ["accept", "sicnorp", "decline"]
+comments: |
+  I wish to use my data science skills to find textual correlation between third option and the two options. A function slorp(a, b) that takes two options and returns a third.
+  slorp(hot, cold) = pord
+  slorp(hot, pord) = cold...
+...

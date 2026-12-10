@@ -1,0 +1,24 @@
+{
+  "experiment": "exp1_overfit",
+  "device": "cpu",
+  "num_params": 141656,
+  "num_train_pairs": 24,
+  "final_loss": 7.9e-05,
+  "word_accuracy": 1.0,
+  "char_sequence_accuracy": 1.0,
+  "epochs_run": 42,
+  "history": [
+    {
+      "epoch": 1,
+      "loss": 5.529356,
+      "word_acc": 0.1667,
+      "char_seq_acc": 0.0
+    },
+    {
+      "epoch": 42,
+      "loss": 7.9e-05,
+      "word_acc": 1.0,
+      "char_seq_acc": 1.0
+    }
+  ]
+}
