@@ -1,24 +1,72 @@
 {
-  "experiment": "exp1_overfit",
+  "experiment": "v2_char_gen_regularized",
   "device": "cpu",
-  "num_params": 141656,
+  "num_params": 23071,
   "num_train_pairs": 24,
-  "final_loss": 7.9e-05,
-  "word_accuracy": 1.0,
-  "char_sequence_accuracy": 1.0,
-  "epochs_run": 42,
+  "final_loss": 1.0238,
+  "char_token_accuracy": 1.0,
+  "epochs_run": 240,
   "history": [
     {
       "epoch": 1,
-      "loss": 5.529356,
-      "word_acc": 0.1667,
-      "char_seq_acc": 0.0
+      "loss": 3.451,
+      "char_token_acc": 0.1507
     },
     {
-      "epoch": 42,
-      "loss": 7.9e-05,
-      "word_acc": 1.0,
-      "char_seq_acc": 1.0
+      "epoch": 40,
+      "loss": 1.9148,
+      "char_token_acc": 0.6575
+    },
+    {
+      "epoch": 80,
+      "loss": 1.2857,
+      "char_token_acc": 0.9589
+    },
+    {
+      "epoch": 120,
+      "loss": 1.1037,
+      "char_token_acc": 0.9726
+    },
+    {
+      "epoch": 160,
+      "loss": 1.0445,
+      "char_token_acc": 1.0
+    },
+    {
+      "epoch": 200,
+      "loss": 1.0099,
+      "char_token_acc": 1.0
+    },
+    {
+      "epoch": 240,
+      "loss": 1.0238,
+      "char_token_acc": 1.0
     }
-  ]
+  ],
+  "sample_generations": {
+    "fire+water": [
+      "gwipping",
+      "gwipping",
+      "gwipping",
+      "gwiping"
+    ],
+    "up+down": [
+      "asleep",
+      "awake",
+      "achept",
+      "ascept"
+    ],
+    "coffee+tea": [
+      "gwipping",
+      "gwippinge",
+      "gwipping",
+      "gwipping"
+    ],
+    "cold+hot": [
+      "pord",
+      "pord",
+      "pord",
+      "pord"
+    ]
+  }
 }

@@ -22,7 +22,11 @@ from pathlib import Path
 from typing import Any
 
 
+import string
+
 VOWELS = set("aeiouy")
+SPECIAL_TOKENS = ["<pad>", "<bos>", "<eos>", "<unk>"]
+ALPHABET_TOKENS = list(string.ascii_lowercase) + ["-"]
 
 
 def parse_triplets_yaml(yaml_path: Path) -> list[dict[str, Any]]:
@@ -132,11 +136,13 @@ def levenshtein(a: str, b: str) -> int:
     return prev[-1]
 
 
-def build_datasets(triplets: list[dict[str, Any]], max_len: int = 12) -> dict[str, Any]:
+def build_datasets(triplets: list[dict[str, Any]], max_len: int = 14) -> dict[str, Any]:
     """Expand each triplet into all 6 ordered slorp(a, b) -> c pairs + vocab + features."""
     all_words = sorted({w for t in triplets for w in t["words"]})
-    chars = sorted({ch for w in all_words for ch in w})
-    char_vocab = ["<pad>", "<unk>"] + chars
+    extra_chars = sorted(
+        {ch for w in all_words for ch in w if ch not in ALPHABET_TOKENS}
+    )
+    char_vocab = SPECIAL_TOKENS + ALPHABET_TOKENS + extra_chars
 
     pairs: list[dict[str, Any]] = []
     feature_rows: list[dict[str, Any]] = []
@@ -157,6 +163,7 @@ def build_datasets(triplets: list[dict[str, Any]], max_len: int = 12) -> dict[st
                 "triplet_id": tid,
                 "i": [a, b],
                 "o": [c],
+                "target_seq": ["<bos>", *list(c), "<eos>"],
                 "target_is_third_option": bool(is_third_target),
             }
             pairs.append(record)
@@ -283,7 +290,7 @@ def main() -> None:
     parser.add_argument(
         "--max-len",
         type=int,
-        default=12,
+        default=14,
         help="Maximum character length per input/output token.",
     )
     args = parser.parse_args()

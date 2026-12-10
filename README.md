@@ -7,19 +7,17 @@ A small character-level Deep Neural Network experiment and zero-dependency brows
 ## Architecture
 
 1. **Dataset Generation ([scripts/create_training_set.py](scripts/create_training_set.py))**
-   - Expands each 3-word triplet (`[a, third, b]`) into all 6 ordered supervised pairs `(i: [x, y], o: [z])` (24 pairs across the 4 initial triplets).
-   - Computes character/word vocabularies and tabular orthographic/phonotactic features (`data/text_features.csv`, `data/word_stats.csv`) for correlation analysis.
+   - Expands each 3-word triplet (`[a, third, b]`) into all 6 ordered supervised pairs `(i: [x, y], o: [z])` (`24` pairs across the 4 initial triplets) with `<bos>` / `<eos>` character target sequences and full `a-z` character vocabulary.
+   - Computes tabular orthographic/phonotactic features (`data/text_features.csv`, `data/word_stats.csv`) for correlation analysis.
 
-2. **Colab-Only Data Science & Overfitting DNN ([scripts/colab_train.py](scripts/colab_train.py))**
+2. **Colab-Only Char-Level Generative AI (`v2`) ([scripts/colab_train.py](scripts/colab_train.py))**
    - Designed to run **exclusively on Google Colab** via [scripts/run_in_colab.sh](scripts/run_in_colab.sh) (no local training/testing).
-   - Computes feature correlations distinguishing invented third options (`pord`, `gwipping`, `bonk`, `sicnorp`) from conventional option pairs.
-   - Trains `SlorpCharNet` (a compact non-LLM PyTorch character-embedding + symmetric fusion + residual MLP with dual word & character decoder heads) to intentional overfitting in Experiment 1.
-   - Exports weights and `__metadata__` into `model/third_option_model.safetensors`.
+   - Trains `SlorpCharGenV2`, a regularized autoregressive character-level `GRU` conditioned on symmetric `(a, b)` character encodings, using input char-dropout, latent noise, dropout, weight decay, and label smoothing to avoid overfitting collapse and generate novel third-option words.
+   - Exports weights and `__metadata__` (`format: slorp-char-gen-v2`) into `model/third_option_model.safetensors`.
 
-3. **Zero-Dependency Browser Inference & UI ([inference.js](inference.js), [app.js](app.js), [index.html](index.html), [styles.css](styles.css))**
-   - Pure ES-module `.safetensors` binary parser and `Float32` neural forward pass with zero external libraries.
-   - Greenish emerald-moss theme paired with offsetting persimmon-coral & plum accents.
-   - Loads `./model/third_option_model.safetensors` automatically or accepts a local `.safetensors` file upload.
+3. **Zero-Dependency Browser Inference & Minimal UI ([inference.js](inference.js), [app.js](app.js), [index.html](index.html), [styles.css](styles.css))**
+   - Pure ES-module `.safetensors` binary parser and autoregressive `GRUCell` + temperature/top-k sampling forward pass with zero external libraries.
+   - Light-mode centered UI with a subtle green glow: two input boxes in the middle and the generated 3rd option directly below.
 
 ## Colab Experiment 1 Results
 

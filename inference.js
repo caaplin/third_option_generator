@@ -1,6 +1,6 @@
 /**
- * Dependencyless browser Safetensors parser & Deep Neural Network inference engine
- * for SlorpCharNet (Third Option Inventer).
+ * Dependencyless browser Safetensors parser & autoregressive CharGRU inference engine
+ * for SlorpCharGenV2 (Third Option Inventer v2).
  */
 
 const TEXT_DECODER = new TextDecoder("utf-8");
@@ -18,10 +18,6 @@ function float16ToFloat32(h) {
   return (s ? -1 : 1) * Math.pow(2, e - 15) * (1 + f / Math.pow(2, 10));
 }
 
-/**
- * Parse a binary .safetensors ArrayBuffer into tensors and header metadata.
- * @param {ArrayBuffer} buffer
- */
 export function parseSafetensors(buffer) {
   if (!(buffer instanceof ArrayBuffer) || buffer.byteLength < 8) {
     throw new Error("Invalid safetensors buffer: too short.");
@@ -68,7 +64,11 @@ export function parseSafetensors(buffer) {
   return { metadata, tensors };
 }
 
-function linear(input, weightTensor, biasTensor, relu = false) {
+function sigmoid(x) {
+  return 1 / (1 + Math.exp(-x));
+}
+
+function matvecAdd(input, weightTensor, biasTensor) {
   const outFeatures = weightTensor.shape[0];
   const inFeatures = weightTensor.shape[1];
   const w = weightTensor.data;
@@ -81,199 +81,207 @@ function linear(input, weightTensor, biasTensor, relu = false) {
     for (let i = 0; i < inFeatures; i++) {
       acc += w[rowOffset + i] * input[i];
     }
-    out[o] = relu && acc < 0 ? 0 : acc;
+    out[o] = acc;
   }
   return out;
 }
 
-function softmax(logits) {
-  let maxVal = -Infinity;
-  for (let i = 0; i < logits.length; i++) {
-    if (logits[i] > maxVal) maxVal = logits[i];
+/**
+ * Exact PyTorch nn.GRU single-step cell with [r, z, n] gate layout.
+ */
+function gruStep(input, hPrev, wIH, bIH, wHH, bHH) {
+  const hiddenSize = hPrev.length;
+  const gi = matvecAdd(input, wIH, bIH);
+  const gh = matvecAdd(hPrev, wHH, bHH);
+  const hNew = new Float32Array(hiddenSize);
+
+  for (let i = 0; i < hiddenSize; i++) {
+    const r = sigmoid(gi[i] + gh[i]);
+    const z = sigmoid(gi[hiddenSize + i] + gh[hiddenSize + i]);
+    const n = Math.tanh(gi[2 * hiddenSize + i] + r * gh[2 * hiddenSize + i]);
+    hNew[i] = (1 - z) * n + z * hPrev[i];
   }
-  const exps = new Float32Array(logits.length);
+  return hNew;
+}
+
+function sampleFromLogits(logits, temperature, topK) {
+  if (temperature <= 0.05) {
+    let best = 0;
+    for (let i = 1; i < logits.length; i++) {
+      if (logits[i] > logits[best]) best = i;
+    }
+    return best;
+  }
+
+  const indexed = [];
+  for (let i = 0; i < logits.length; i++) {
+    if (logits[i] > -1e8) {
+      indexed.push({ idx: i, val: logits[i] / temperature });
+    }
+  }
+  indexed.sort((a, b) => b.val - a.val);
+  const pool = topK > 0 ? indexed.slice(0, Math.min(topK, indexed.length)) : indexed;
+
+  const maxLogit = pool[0].val;
   let sum = 0;
-  for (let i = 0; i < logits.length; i++) {
-    const val = Math.exp(logits[i] - maxVal);
-    exps[i] = val;
-    sum += val;
+  const probs = pool.map((item) => {
+    const p = Math.exp(item.val - maxLogit);
+    sum += p;
+    return p;
+  });
+
+  let r = Math.random() * sum;
+  for (let i = 0; i < pool.length; i++) {
+    r -= probs[i];
+    if (r <= 0) return pool[i].idx;
   }
-  for (let i = 0; i < exps.length; i++) {
-    exps[i] /= sum || 1;
-  }
-  return exps;
+  return pool[0].idx;
 }
 
 export class SlorpInferenceEngine {
-  /**
-   * @param {ArrayBuffer} safetensorsBuffer
-   */
   constructor(safetensorsBuffer) {
     const parsed = parseSafetensors(safetensorsBuffer);
     this.tensors = parsed.tensors;
     this.rawMetadata = parsed.metadata;
 
+    if (this.rawMetadata.format !== "slorp-char-gen-v2") {
+      throw new Error(
+        `Model format '${this.rawMetadata.format || "v1"}' is not v2. Re-run ./scripts/run_in_colab.sh to export slorp-char-gen-v2.`
+      );
+    }
+
     this.arch = JSON.parse(this.rawMetadata.arch || "{}");
     this.charVocab = JSON.parse(this.rawMetadata.char_vocab || "[]");
-    this.wordVocab = JSON.parse(this.rawMetadata.word_vocab || "[]");
-    this.triplets = JSON.parse(this.rawMetadata.triplets || "[]");
-    this.dsSummary = JSON.parse(this.rawMetadata.ds_summary || "{}");
     this.metrics = JSON.parse(this.rawMetadata.metrics || "{}");
 
-    this.maxLen = this.arch.max_len || 12;
+    this.maxLen = this.arch.max_len || 14;
     this.embDim = this.arch.emb_dim || 16;
+    this.encDim = this.arch.enc_dim || 24;
+    this.ctxDim = this.arch.ctx_dim || 32;
+    this.decDim = this.arch.dec_dim || 48;
+
     this.charToId = new Map(this.charVocab.map((ch, idx) => [ch, idx]));
     this.padId = this.charToId.get("<pad>") ?? 0;
-    this.unkId = this.charToId.get("<unk>") ?? 1;
+    this.bosId = this.charToId.get("<bos>") ?? 1;
+    this.eosId = this.charToId.get("<eos>") ?? 2;
+    this.unkId = this.charToId.get("<unk>") ?? 3;
   }
 
-  encodeText(text) {
-    const clean = String(text || "").trim().toLowerCase().slice(0, this.maxLen);
-    const ids = new Int32Array(this.maxLen);
-    ids.fill(this.padId);
-    for (let i = 0; i < clean.length; i++) {
-      ids[i] = this.charToId.has(clean[i]) ? this.charToId.get(clean[i]) : this.unkId;
-    }
-    return ids;
+  getEmbedding(tokenId) {
+    const embWeight = this.tensors["char_emb.weight"].data;
+    const offset = tokenId * this.embDim;
+    return embWeight.subarray(offset, offset + this.embDim);
   }
 
   encodeWord(text) {
-    const ids = this.encodeText(text);
-    const embWeight = this.tensors["char_emb.weight"].data;
-    const flat = new Float32Array(this.maxLen * this.embDim);
+    const clean = String(text || "").trim().toLowerCase().slice(0, this.maxLen);
+    const ids = clean.length
+      ? Array.from(clean, (ch) =>
+          this.charToId.has(ch) ? this.charToId.get(ch) : this.unkId
+        )
+      : [this.unkId];
 
-    for (let pos = 0; pos < this.maxLen; pos++) {
-      const tokenId = ids[pos];
-      const srcOffset = tokenId * this.embDim;
-      const dstOffset = pos * this.embDim;
-      for (let d = 0; d < this.embDim; d++) {
-        flat[dstOffset + d] = embWeight[srcOffset + d];
-      }
+    let h = new Float32Array(this.encDim);
+    for (const id of ids) {
+      h = gruStep(
+        this.getEmbedding(id),
+        h,
+        this.tensors["enc_gru.weight_ih_l0"],
+        this.tensors["enc_gru.bias_ih_l0"],
+        this.tensors["enc_gru.weight_hh_l0"],
+        this.tensors["enc_gru.bias_hh_l0"]
+      );
     }
-
-    const h1 = linear(
-      flat,
-      this.tensors["enc_fc1.weight"],
-      this.tensors["enc_fc1.bias"],
-      true
-    );
-    return linear(
-      h1,
-      this.tensors["enc_fc2.weight"],
-      this.tensors["enc_fc2.bias"],
-      true
-    );
+    return h;
   }
 
-  /**
-   * Run slorp(wordA, wordB) inference on the browser CPU.
-   */
-  predict(wordA, wordB) {
+  buildContext(wordA, wordB) {
     const va = this.encodeWord(wordA);
     const vb = this.encodeWord(wordB);
-    const encDim = va.length;
-
-    // Symmetric fusion: [va + vb, |va - vb|, va * vb]
-    const fused = new Float32Array(encDim * 3);
-    for (let i = 0; i < encDim; i++) {
+    const fused = new Float32Array(this.encDim * 3);
+    for (let i = 0; i < this.encDim; i++) {
       fused[i] = va[i] + vb[i];
-      fused[encDim + i] = Math.abs(va[i] - vb[i]);
-      fused[encDim * 2 + i] = va[i] * vb[i];
+      fused[this.encDim + i] = Math.abs(va[i] - vb[i]);
+      fused[this.encDim * 2 + i] = va[i] * vb[i];
     }
-
-    let h = linear(
+    const pre = matvecAdd(
       fused,
-      this.tensors["fuse_in.weight"],
-      this.tensors["fuse_in.bias"],
-      true
+      this.tensors["fuse_fc.weight"],
+      this.tensors["fuse_fc.bias"]
     );
+    const ctx = new Float32Array(pre.length);
+    for (let i = 0; i < pre.length; i++) {
+      ctx[i] = Math.tanh(pre[i]);
+    }
+    return ctx;
+  }
 
-    // Residual block 1
-    const r1a = linear(
-      h,
-      this.tensors["res1_fc1.weight"],
-      this.tensors["res1_fc1.bias"],
-      true
+  generateOnce(ctx, temperature, topK) {
+    const h0Pre = matvecAdd(
+      ctx,
+      this.tensors["dec_init.weight"],
+      this.tensors["dec_init.bias"]
     );
-    const r1b = linear(
-      r1a,
-      this.tensors["res1_fc2.weight"],
-      this.tensors["res1_fc2.bias"],
-      false
-    );
-    const h1 = new Float32Array(h.length);
-    for (let i = 0; i < h.length; i++) {
-      const val = h[i] + r1b[i];
-      h1[i] = val > 0 ? val : 0;
+    let h = new Float32Array(h0Pre.length);
+    for (let i = 0; i < h0Pre.length; i++) {
+      h[i] = Math.tanh(h0Pre[i]);
     }
 
-    // Residual block 2
-    const r2a = linear(
-      h1,
-      this.tensors["res2_fc1.weight"],
-      this.tensors["res2_fc1.bias"],
-      true
-    );
-    const r2b = linear(
-      r2a,
-      this.tensors["res2_fc2.weight"],
-      this.tensors["res2_fc2.bias"],
-      false
-    );
-    const h2 = new Float32Array(h1.length);
-    for (let i = 0; i < h1.length; i++) {
-      const val = h1[i] + r2b[i];
-      h2[i] = val > 0 ? val : 0;
-    }
+    let curId = this.bosId;
+    const chars = [];
+    const decInput = new Float32Array(this.embDim + this.ctxDim);
+    decInput.set(ctx, this.embDim);
 
-    // Word classification head
-    const wordLogits = linear(
-      h2,
-      this.tensors["word_head.weight"],
-      this.tensors["word_head.bias"],
-      false
-    );
-    const wordProbs = softmax(wordLogits);
-    const rankedWords = this.wordVocab
-      .map((word, idx) => ({ word, prob: wordProbs[idx] }))
-      .sort((x, y) => y.prob - x.prob);
-
-    // Character decoder head
-    const charFlatLogits = linear(
-      h2,
-      this.tensors["char_head.weight"],
-      this.tensors["char_head.bias"],
-      false
-    );
-    const charVocabSize = this.charVocab.length;
-    const decodedChars = [];
-    const charSteps = [];
-
-    for (let pos = 0; pos < this.maxLen; pos++) {
-      const slice = charFlatLogits.subarray(
-        pos * charVocabSize,
-        (pos + 1) * charVocabSize
+    for (let step = 0; step < this.maxLen; step++) {
+      decInput.set(this.getEmbedding(curId), 0);
+      h = gruStep(
+        decInput,
+        h,
+        this.tensors["dec_gru.weight_ih_l0"],
+        this.tensors["dec_gru.bias_ih_l0"],
+        this.tensors["dec_gru.weight_hh_l0"],
+        this.tensors["dec_gru.bias_hh_l0"]
       );
-      const probs = softmax(slice);
-      let bestIdx = 0;
-      for (let c = 1; c < probs.length; c++) {
-        if (probs[c] > probs[bestIdx]) bestIdx = c;
-      }
-      const token = this.charVocab[bestIdx] || "<unk>";
-      charSteps.push({ pos, token, prob: probs[bestIdx] });
-      if (token !== "<pad>" && token !== "<unk>") {
-        decodedChars.push(token);
+
+      const logits = matvecAdd(
+        h,
+        this.tensors["out_proj.weight"],
+        this.tensors["out_proj.bias"]
+      );
+
+      logits[this.padId] = -1e9;
+      logits[this.bosId] = -1e9;
+      logits[this.unkId] = -1e9;
+      if (step < 3) logits[this.eosId] = -1e9;
+
+      const nextId = sampleFromLogits(logits, temperature, topK);
+      if (nextId === this.eosId) break;
+      chars.push(this.charVocab[nextId] || "");
+      curId = nextId;
+    }
+
+    return chars.join("");
+  }
+
+  predict(wordA, wordB, { temperature = 0.85, topK = 5 } = {}) {
+    const cleanA = String(wordA || "").trim().toLowerCase();
+    const cleanB = String(wordB || "").trim().toLowerCase();
+    const ctx = this.buildContext(cleanA, cleanB);
+
+    let inventedWord = "";
+    for (let attempt = 0; attempt < 5; attempt++) {
+      inventedWord = this.generateOnce(ctx, temperature, topK);
+      if (inventedWord && inventedWord !== cleanA && inventedWord !== cleanB) {
+        break;
       }
     }
 
     return {
-      inputA: wordA,
-      inputB: wordB,
-      topWord: rankedWords[0]?.word || "",
-      topConfidence: rankedWords[0]?.prob || 0,
-      rankedWords,
-      inventedWord: decodedChars.join(""),
-      charSteps,
+      inputA: cleanA,
+      inputB: cleanB,
+      inventedWord,
+      temperature,
+      topK,
     };
   }
 }
