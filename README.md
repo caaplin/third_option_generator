@@ -10,10 +10,11 @@ A small character-level Deep Neural Network experiment and zero-dependency brows
    - Expands each 3-word triplet (`[a, third, b]`) into all 6 ordered supervised pairs `(i: [x, y], o: [z])` (`24` pairs across the 4 initial triplets) with `<bos>` / `<eos>` character target sequences and full `a-z` character vocabulary.
    - Computes tabular orthographic/phonotactic features (`data/text_features.csv`, `data/word_stats.csv`) for correlation analysis.
 
-2. **Colab-Only Char-Level Generative AI (`v2`) ([scripts/colab_train.py](scripts/colab_train.py))**
+2. **Colab-Only Char-Level Rule-Learning Generative AI (`v3`) ([scripts/colab_train.py](scripts/colab_train.py))**
    - Designed to run **exclusively on Google Colab** via [scripts/run_in_colab.sh](scripts/run_in_colab.sh) (no local training/testing).
-   - Trains `SlorpCharGenV2`, a regularized autoregressive character-level `GRU` conditioned on symmetric `(a, b)` character encodings, using input char-dropout, latent noise, dropout, weight decay, and label smoothing to avoid overfitting collapse and generate novel third-option words.
-   - Exports weights and `__metadata__` (`format: slorp-char-gen-v2`) into `model/third_option_model.safetensors`.
+   - Trains `SlorpCharGenV3` on matching triplet completions AND unmatching pairs (cross-triplet pairs, near-miss substrings like `old` vs `cold`, and synthetic `a-z` words).
+   - Explicitly penalizes generating already-known words on unmatching pairs (`log P(w_k | a, b) <= -6.0`) while optimizing differentiable Gumbel-Softmax rules (`vowel_ratio ~ 0.27`, input-scaled length, CV rhythm without `3+` vowel/consonant runs, and cross-pair diversity).
+   - Exports weights and `__metadata__` (`format: slorp-char-gen-v3`) into `model/third_option_model.safetensors`.
 
 3. **Zero-Dependency Browser Inference & Minimal UI ([inference.js](inference.js), [app.js](app.js), [index.html](index.html), [styles.css](styles.css))**
    - Pure ES-module `.safetensors` binary parser and autoregressive `GRUCell` + temperature/top-k sampling forward pass with zero external libraries.

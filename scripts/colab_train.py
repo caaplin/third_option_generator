@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Colab-only Data Science & Char-level Generative DL training (v2) for slorp(a, b) -> c.
+"""Colab-only Data Science & Char-level Rule-Learning Generative AI (v3).
 
 Run ONLY inside Google Colab via `scripts/run_in_colab.sh` (or `colab exec`).
 
-v2 upgrades from the overfit v1 MLP to an autoregressive character-level
-Generative GRU (`SlorpCharGenV2`) trained with input char-dropout, latent
-noise, dropout, weight decay, and label smoothing so it generalizes and invents
-novel third-option words character by character.
+v3 addresses memorization in v2 by separating:
+  1. Matching triplet pairs -> supervised cross-entropy completion.
+  2. Unmatching / unseen pairs (cross-triplet pairs, near-miss substrings like
+     'old' from 'cold', and synthetic a-z words) ->
+       - Direct differentiable penalty on log P(known_word | a, b) for all
+         memorized vocabulary words and input echoes.
+       - Differentiable Gumbel-Softmax rule losses learned from data science:
+         vowel_ratio (~0.27), input-scaled length, CV rhythm (no 3+ vowel or
+         3+ consonant runs), and cross-pair diversity.
 """
 
 from __future__ import annotations
@@ -14,6 +19,8 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import random
+import string
 import struct
 import sys
 from pathlib import Path
@@ -34,6 +41,8 @@ for candidate in (SCRIPT_DIR, Path.cwd(), Path("/content/scripts"), Path("/conte
         sys.path.insert(0, str(candidate))
 
 from create_training_set import build_datasets, parse_triplets_yaml, write_outputs
+
+VOWELS = set("aeiouy")
 
 
 def run_data_science_analysis(data_dir: Path) -> dict[str, Any]:
@@ -130,18 +139,18 @@ def run_data_science_analysis(data_dir: Path) -> dict[str, Any]:
     return report
 
 
-class SlorpCharGenV2(nn.Module):
-    """Regularized autoregressive char-level generative GRU conditioned on (a, b)."""
+class SlorpCharGenV3(nn.Module):
+    """Rule-learning autoregressive char-level generative GRU conditioned on (a, b)."""
 
     def __init__(
         self,
         char_vocab_size: int,
         max_len: int = 14,
         emb_dim: int = 16,
-        enc_dim: int = 24,
-        ctx_dim: int = 32,
-        dec_dim: int = 48,
-        dropout_p: float = 0.30,
+        enc_dim: int = 32,
+        ctx_dim: int = 48,
+        dec_dim: int = 64,
+        dropout_p: float = 0.25,
     ) -> None:
         super().__init__()
         self.char_vocab_size = char_vocab_size
@@ -173,33 +182,67 @@ class SlorpCharGenV2(nn.Module):
         a_lens: torch.Tensor,
         b_ids: torch.Tensor,
         b_lens: torch.Tensor,
-        latent_noise: float = 0.0,
+        apply_drop: bool = True,
     ) -> torch.Tensor:
         va = self.encode_word(a_ids, a_lens)
         vb = self.encode_word(b_ids, b_lens)
         fused = torch.cat([va + vb, torch.abs(va - vb), va * vb], dim=-1)
-        fused = self.drop(fused)
-        ctx = torch.tanh(self.fuse_fc(fused))
-        if self.training and latent_noise > 0.0:
-            ctx = ctx + torch.randn_like(ctx) * latent_noise
-        return ctx
+        if apply_drop and self.training:
+            fused = self.drop(fused)
+        return torch.tanh(self.fuse_fc(fused))
 
-    def forward(
-        self,
-        a_ids: torch.Tensor,
-        a_lens: torch.Tensor,
-        b_ids: torch.Tensor,
-        b_lens: torch.Tensor,
-        dec_in_ids: torch.Tensor,
-        latent_noise: float = 0.15,
+    def decode_teacher_forced(
+        self, ctx: torch.Tensor, dec_in_ids: torch.Tensor, apply_drop: bool = True
     ) -> torch.Tensor:
-        ctx = self.build_context(a_ids, a_lens, b_ids, b_lens, latent_noise=latent_noise)
-        h0 = torch.tanh(self.dec_init(ctx)).unsqueeze(0)  # [1, B, dec_dim]
-        dec_emb = self.drop(self.char_emb(dec_in_ids))  # [B, T, emb_dim]
+        h0 = torch.tanh(self.dec_init(ctx)).unsqueeze(0)
+        dec_emb = self.char_emb(dec_in_ids)
+        if apply_drop and self.training:
+            dec_emb = self.drop(dec_emb)
         ctx_rep = ctx.unsqueeze(1).expand(-1, dec_in_ids.size(1), -1)
         dec_in = torch.cat([dec_emb, ctx_rep], dim=-1)
         dec_out, _ = self.dec_gru(dec_in, h0)
-        return self.out_proj(self.drop(dec_out))
+        if apply_drop and self.training:
+            dec_out = self.drop(dec_out)
+        return self.out_proj(dec_out)
+
+    def rollout_gumbel(
+        self,
+        ctx: torch.Tensor,
+        bos_id: int,
+        eos_id: int,
+        pad_id: int,
+        unk_id: int,
+        rollout_steps: int = 10,
+        tau: float = 0.85,
+    ) -> torch.Tensor:
+        """Differentiable autoregressive rollout returning [B, T, V] soft probs."""
+        batch_size = ctx.size(0)
+        device = ctx.device
+        h = torch.tanh(self.dec_init(ctx)).unsqueeze(0)
+        cur_emb = self.char_emb(
+            torch.full((batch_size,), bos_id, dtype=torch.long, device=device)
+        )
+
+        step_probs: list[torch.Tensor] = []
+        for step in range(rollout_steps):
+            dec_in = torch.cat([cur_emb, ctx], dim=-1).unsqueeze(1)
+            out, h = self.dec_gru(dec_in, h)
+            logits = self.out_proj(out.squeeze(1))
+
+            # Mask special tokens cleanly while keeping gradients intact
+            mask = torch.zeros_like(logits)
+            mask[:, pad_id] = -1e4
+            mask[:, bos_id] = -1e4
+            mask[:, unk_id] = -1e4
+            if step < 3:
+                mask[:, eos_id] = -1e4
+            logits = logits + mask
+
+            probs = F.gumbel_softmax(logits, tau=tau, hard=False, dim=-1)
+            step_probs.append(probs)
+            cur_emb = probs @ self.char_emb.weight
+
+        return torch.stack(step_probs, dim=1)
 
     @torch.no_grad()
     def generate(
@@ -209,7 +252,7 @@ class SlorpCharGenV2(nn.Module):
         char_to_id: dict[str, int],
         id_to_char: list[str],
         temperature: float = 0.85,
-        top_k: int = 5,
+        top_k: int = 8,
     ) -> str:
         self.eval()
         device = next(self.parameters()).device
@@ -221,7 +264,7 @@ class SlorpCharGenV2(nn.Module):
             torch.tensor([a_len], dtype=torch.long, device=device),
             torch.tensor([b_ids], dtype=torch.long, device=device),
             torch.tensor([b_len], dtype=torch.long, device=device),
-            latent_noise=0.0,
+            apply_drop=False,
         )
         h = torch.tanh(self.dec_init(ctx)).unsqueeze(0)
         cur = torch.tensor([[char_to_id["<bos>"]]], dtype=torch.long, device=device)
@@ -297,21 +340,67 @@ def encode_target_seq(
     return dec_in, dec_tgt
 
 
-def apply_char_dropout(
-    ids_batch: torch.Tensor, lengths: torch.Tensor, unk_id: int, prob: float = 0.18
-) -> torch.Tensor:
-    if prob <= 0.0:
-        return ids_batch
-    noisy = ids_batch.clone()
-    rand = torch.rand_like(noisy.float())
-    for i in range(noisy.size(0)):
-        L = int(lengths[i].item())
-        if L <= 2:
-            continue
-        for pos in range(L):
-            if rand[i, pos] < prob:
-                noisy[i, pos] = unk_id
-    return noisy
+def random_synthetic_word(rng: random.Random) -> str:
+    """Sample pronounceable-ish random a-z word for unmatching input coverage."""
+    vowels = "aeiouy"
+    consonants = "bcdfghjklmnpqrstvwxz"
+    length = rng.randint(2, 8)
+    chars: list[str] = []
+    use_vowel = rng.random() < 0.35
+    for _ in range(length):
+        chars.append(rng.choice(vowels if use_vowel else consonants))
+        if use_vowel:
+            use_vowel = rng.random() < 0.15
+        else:
+            use_vowel = rng.random() < 0.6
+    return "".join(chars)
+
+
+def build_unmatching_pool(
+    triplets: list[dict[str, Any]], known_words: list[str], seed: int = 42
+) -> list[tuple[str, str]]:
+    """Build cross-triplet pairs, near-miss substring pairs, and random word pairs."""
+    rng = random.Random(seed)
+    matching_set = set()
+    for t in triplets:
+        ws = t["words"]
+        for i in range(3):
+            for j in range(3):
+                if i != j:
+                    matching_set.add((ws[i], ws[j]))
+
+    pool: list[tuple[str, str]] = []
+    # 1. All 108 non-matching ordered pairs from the 12 known words
+    for a in known_words:
+        for b in known_words:
+            if a != b and (a, b) not in matching_set:
+                pool.append((a, b))
+
+    # 2. Near-miss substrings & single-char edits of known words (prevents 'old' -> 'cold/pord')
+    substrings: list[str] = []
+    for w in known_words:
+        if len(w) >= 3:
+            substrings.append(w[1:])
+            substrings.append(w[:-1])
+        if len(w) >= 4:
+            substrings.append(w[1:-1])
+            idx = rng.randrange(len(w))
+            substrings.append(w[:idx] + rng.choice(string.ascii_lowercase) + w[idx + 1 :])
+
+    for _ in range(180):
+        a = rng.choice(substrings)
+        b = rng.choice(substrings + known_words + [random_synthetic_word(rng)])
+        if a != b and (a, b) not in matching_set:
+            pool.append((a, b))
+
+    # 3. Broad a-z synthetic word pairs
+    for _ in range(240):
+        a = random_synthetic_word(rng)
+        b = random_synthetic_word(rng)
+        if a != b and (a, b) not in matching_set:
+            pool.append((a, b))
+
+    return pool
 
 
 def save_safetensors_portable(
@@ -355,31 +444,35 @@ def save_safetensors_portable(
             fp.write(chunk)
 
 
-def train_v2_generative(
+def train_v3_rule_learner(
     pairs: list[dict[str, Any]],
     vocab: dict[str, Any],
     triplets: list[dict[str, Any]],
     ds_report: dict[str, Any],
     model_path: Path,
-    epochs: int = 240,
-    lr: float = 4e-3,
+    epochs: int = 360,
+    lr: float = 3e-3,
     seed: int = 42,
 ) -> dict[str, Any]:
-    """Train v2 regularized autoregressive char generator (avoids overfit collapse)."""
+    """Train v3 rule-learning CharGRU with known-word penalty on unmatching pairs."""
     torch.manual_seed(seed)
     np.random.seed(seed)
+    rng = random.Random(seed)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     char_to_id = vocab["char_to_id"]
     char_vocab = vocab["char_vocab"]
+    known_words = vocab["word_vocab"]
     max_len = int(vocab["max_len"])
+
     pad_id = char_to_id["<pad>"]
+    bos_id = char_to_id["<bos>"]
+    eos_id = char_to_id["<eos>"]
     unk_id = char_to_id["<unk>"]
 
-    a_list, a_lens_list = [], []
-    b_list, b_lens_list = [], []
-    dec_in_list, dec_tgt_list, weights_list = [], [], []
-
+    # Encode matching triplet pairs
+    a_list, a_lens_list, b_list, b_lens_list = [], [], [], []
+    dec_in_list, dec_tgt_list = [], []
     for p in pairs:
         ai, al = encode_input_word(p["i"][0], char_to_id, max_len)
         bi, bl = encode_input_word(p["i"][1], char_to_id, max_len)
@@ -390,104 +483,216 @@ def train_v2_generative(
         b_lens_list.append(bl)
         dec_in_list.append(di)
         dec_tgt_list.append(dt)
-        # Emphasize inventing third-option outputs slightly over conventional reversals
-        weights_list.append(1.75 if p.get("target_is_third_option") else 1.0)
 
-    a_tensor = torch.tensor(a_list, dtype=torch.long, device=device)
-    a_lens = torch.tensor(a_lens_list, dtype=torch.long, device=device)
-    b_tensor = torch.tensor(b_list, dtype=torch.long, device=device)
-    b_lens = torch.tensor(b_lens_list, dtype=torch.long, device=device)
-    dec_in = torch.tensor(dec_in_list, dtype=torch.long, device=device)
-    dec_tgt = torch.tensor(dec_tgt_list, dtype=torch.long, device=device)
-    sample_weights = torch.tensor(weights_list, dtype=torch.float32, device=device)
+    m_a = torch.tensor(a_list, dtype=torch.long, device=device)
+    m_al = torch.tensor(a_lens_list, dtype=torch.long, device=device)
+    m_b = torch.tensor(b_list, dtype=torch.long, device=device)
+    m_bl = torch.tensor(b_lens_list, dtype=torch.long, device=device)
+    m_din = torch.tensor(dec_in_list, dtype=torch.long, device=device)
+    m_dtgt = torch.tensor(dec_tgt_list, dtype=torch.long, device=device)
 
-    model = SlorpCharGenV2(
+    # Encode all known words to penalize generating them on unmatching pairs
+    k_in_rows, k_tgt_rows = [], []
+    for w in known_words:
+        ki, kt = encode_target_seq(w, char_to_id, max_len)
+        k_in_rows.append(ki)
+        k_tgt_rows.append(kt)
+    known_in = torch.tensor(k_in_rows, dtype=torch.long, device=device)  # [K, T]
+    known_tgt = torch.tensor(k_tgt_rows, dtype=torch.long, device=device)  # [K, T]
+    known_mask = (known_tgt != pad_id).float()
+    K, T_seq = known_in.shape
+
+    # Vowel & consonant masks over char_vocab for differentiable phonotactic rules
+    is_vowel = torch.tensor(
+        [1.0 if ch in VOWELS else 0.0 for ch in char_vocab],
+        dtype=torch.float32,
+        device=device,
+    )
+    is_cons = torch.tensor(
+        [1.0 if (len(ch) == 1 and ch.isalpha() and ch not in VOWELS) else 0.0 for ch in char_vocab],
+        dtype=torch.float32,
+        device=device,
+    )
+
+    unmatching_pool = build_unmatching_pool(triplets, known_words, seed=seed)
+
+    model = SlorpCharGenV3(
         char_vocab_size=len(char_vocab),
         max_len=max_len,
     ).to(device)
 
-    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.05)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.02)
     history: list[dict[str, float]] = []
-
-    final_loss = math.inf
-    token_acc = 0.0
+    batch_size_unmatch = 48
 
     for epoch in range(1, epochs + 1):
         model.train()
         optimizer.zero_grad()
 
-        noisy_a = apply_char_dropout(a_tensor, a_lens, unk_id, prob=0.18)
-        noisy_b = apply_char_dropout(b_tensor, b_lens, unk_id, prob=0.18)
+        # 1) Supervised loss on matching triplet pairs
+        ctx_m = model.build_context(m_a, m_al, m_b, m_bl, apply_drop=True)
+        logits_m = model.decode_teacher_forced(ctx_m, m_din, apply_drop=True)
+        loss_match = F.cross_entropy(
+            logits_m.view(-1, len(char_vocab)),
+            m_dtgt.view(-1),
+            ignore_index=pad_id,
+            label_smoothing=0.08,
+        )
 
-        logits = model(
-            noisy_a, a_lens, noisy_b, b_lens, dec_in, latent_noise=0.18
+        # 2) Unmatching batch: penalize known words + enforce third-option rules
+        sampled = rng.sample(unmatching_pool, k=batch_size_unmatch)
+        ua_l, ual_l, ub_l, ubl_l = [], [], [], []
+        for a_str, b_str in sampled:
+            ai, al = encode_input_word(a_str, char_to_id, max_len)
+            bi, bl = encode_input_word(b_str, char_to_id, max_len)
+            ua_l.append(ai)
+            ual_l.append(al)
+            ub_l.append(bi)
+            ubl_l.append(bl)
+
+        u_a = torch.tensor(ua_l, dtype=torch.long, device=device)
+        u_al = torch.tensor(ual_l, dtype=torch.long, device=device)
+        u_b = torch.tensor(ub_l, dtype=torch.long, device=device)
+        u_bl = torch.tensor(ubl_l, dtype=torch.long, device=device)
+
+        ctx_u = model.build_context(u_a, u_al, u_b, u_bl, apply_drop=True)
+
+        # 2a) Known-word memorization penalty on unmatching pairs: push log P(w_k | a,b) <= -6.0
+        ctx_bk = ctx_u.unsqueeze(1).expand(batch_size_unmatch, K, -1).reshape(batch_size_unmatch * K, -1)
+        kin_bk = known_in.unsqueeze(0).expand(batch_size_unmatch, K, T_seq).reshape(batch_size_unmatch * K, T_seq)
+        ktgt_bk = known_tgt.unsqueeze(0).expand(batch_size_unmatch, K, T_seq).reshape(batch_size_unmatch * K, T_seq)
+        kmask_bk = known_mask.unsqueeze(0).expand(batch_size_unmatch, K, T_seq).reshape(batch_size_unmatch * K, T_seq)
+
+        logits_bk = model.decode_teacher_forced(ctx_bk, kin_bk, apply_drop=False)
+        lp_bk = F.log_softmax(logits_bk, dim=-1)
+        tok_lp = lp_bk.gather(dim=-1, index=ktgt_bk.unsqueeze(-1)).squeeze(-1)
+        seq_lp = (tok_lp * kmask_bk).sum(dim=-1)  # [B*K]
+        loss_known_penalty = F.relu(seq_lp + 6.0).mean()
+
+        # 2b) Differentiable Gumbel rollout for phonotactic & diversity rules
+        P = model.rollout_gumbel(
+            ctx_u,
+            bos_id=bos_id,
+            eos_id=eos_id,
+            pad_id=pad_id,
+            unk_id=unk_id,
+            rollout_steps=10,
+            tau=0.85,
         )  # [B, T, V]
 
-        B, T, V = logits.shape
-        per_tok = F.cross_entropy(
-            logits.view(B * T, V),
-            dec_tgt.view(B * T),
-            ignore_index=pad_id,
-            label_smoothing=0.14,
-            reduction="none",
-        ).view(B, T)
-        mask = (dec_tgt != pad_id).float()
-        per_sample = (per_tok * mask).sum(dim=1) / mask.sum(dim=1).clamp(min=1.0)
-        loss = (per_sample * sample_weights).sum() / sample_weights.sum()
+        eos_p = P[:, :, eos_id]
+        alive_cols = [torch.ones(batch_size_unmatch, device=device)]
+        for t in range(1, P.size(1)):
+            alive_cols.append(alive_cols[-1] * (1.0 - eos_p[:, t - 1]))
+        alive = torch.stack(alive_cols, dim=1)  # [B, T]
 
-        loss.backward()
+        expected_len = alive.sum(dim=1)
+        target_len = torch.clamp(0.5 * (u_al + u_bl).float() + 0.5, min=4.0, max=8.5)
+        loss_len = F.mse_loss(expected_len, target_len)
+
+        v_t = torch.matmul(P, is_vowel)  # [B, T]
+        c_t = torch.matmul(P, is_cons)  # [B, T]
+        vowel_ratio = (v_t * alive).sum(dim=1) / ((v_t + c_t) * alive).sum(dim=1).clamp(min=1.0)
+        loss_vowel = ((vowel_ratio - 0.27) ** 2).mean()
+
+        # No 3+ consecutive vowels or 3+ consecutive consonants; light repeat penalty
+        loss_vvv = (v_t[:, :-2] * v_t[:, 1:-1] * v_t[:, 2:] * alive[:, 2:]).sum(dim=1).mean()
+        loss_ccc = (c_t[:, :-2] * c_t[:, 1:-1] * c_t[:, 2:] * alive[:, 2:]).sum(dim=1).mean()
+        loss_rep = (P[:, :-1, :] * P[:, 1:, :] * alive[:, 1:].unsqueeze(-1)).sum(dim=(1, 2)).mean()
+        loss_rhythm = 2.0 * (loss_vvv + loss_ccc) + 0.4 * loss_rep
+
+        # Cross-pair diversity: distinct unmatching inputs should produce distinct char profiles
+        char_prof = (P * alive.unsqueeze(-1)).sum(dim=1) / alive.sum(dim=1, keepdim=True).clamp(min=1.0)
+        char_prof_norm = F.normalize(char_prof, p=2, dim=-1)
+        sim = char_prof_norm @ char_prof_norm.T
+        off_diag = 1.0 - torch.eye(batch_size_unmatch, device=device)
+        loss_diversity = ((sim * off_diag) ** 2).mean()
+
+        loss_rules = (
+            0.35 * loss_len
+            + 3.0 * loss_vowel
+            + 1.5 * loss_rhythm
+            + 3.5 * loss_diversity
+        )
+
+        total_loss = 1.4 * loss_match + 1.8 * loss_known_penalty + loss_rules
+        total_loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
 
-        with torch.no_grad():
+        if epoch == 1 or epoch % 60 == 0 or epoch == epochs:
             model.eval()
-            clean_logits = model(
-                a_tensor, a_lens, b_tensor, b_lens, dec_in, latent_noise=0.0
-            )
-            preds = clean_logits.argmax(dim=-1)
-            valid = dec_tgt != pad_id
-            token_acc = float(((preds == dec_tgt) & valid).sum().item() / valid.sum().item())
-            final_loss = float(loss.item())
+            with torch.no_grad():
+                clean_ctx_m = model.build_context(m_a, m_al, m_b, m_bl, apply_drop=False)
+                clean_logits_m = model.decode_teacher_forced(clean_ctx_m, m_din, apply_drop=False)
+                preds = clean_logits_m.argmax(dim=-1)
+                valid = m_dtgt != pad_id
+                match_tok_acc = float(((preds == m_dtgt) & valid).sum().item() / valid.sum().item())
 
-        if epoch == 1 or epoch % 40 == 0 or epoch == epochs:
-            history.append(
-                {
-                    "epoch": epoch,
-                    "loss": round(final_loss, 4),
-                    "char_token_acc": round(token_acc, 4),
-                }
-            )
+            entry = {
+                "epoch": epoch,
+                "total_loss": round(float(total_loss.item()), 4),
+                "match_ce": round(float(loss_match.item()), 4),
+                "known_pen": round(float(loss_known_penalty.item()), 4),
+                "rule_loss": round(float(loss_rules.item()), 4),
+                "match_tok_acc": round(match_tok_acc, 4),
+            }
+            history.append(entry)
             print(
-                f"[Epoch {epoch:3d}] regularized_loss={final_loss:.4f} "
-                f"char_token_acc={token_acc*100:.1f}%"
+                f"[Epoch {epoch:3d}] total={entry['total_loss']:.4f} "
+                f"match_ce={entry['match_ce']:.4f} known_pen={entry['known_pen']:.4f} "
+                f"rules={entry['rule_loss']:.4f} match_acc={match_tok_acc*100:.1f}%"
             )
 
-    # Evaluate creative generation on unseen pairs right on Colab
-    unseen_tests = [("fire", "water"), ("up", "down"), ("coffee", "tea"), ("cold", "hot")]
+    # Evaluate both matching completion and unmatching novelty WITHOUT JS filtering
+    known_set = set(known_words)
+    matching_checks = {}
+    for a_w, b_w in [("cold", "hot"), ("awake", "asleep"), ("sun", "moon"), ("accept", "decline")]:
+        matching_checks[f"{a_w}+{b_w}"] = model.generate(
+            a_w, b_w, char_to_id, char_vocab, temperature=0.2, top_k=3
+        )
+
+    unmatching_probes = [
+        ("old", "young"),
+        ("fire", "water"),
+        ("up", "down"),
+        ("coffee", "tea"),
+        ("fast", "slow"),
+        ("hot", "moon"),
+    ]
     sample_generations: dict[str, list[str]] = {}
-    for a_w, b_w in unseen_tests:
-        gens = [
-            model.generate(a_w, b_w, char_to_id, char_vocab, temperature=0.85, top_k=5)
-            for _ in range(4)
-        ]
+    novel_count = 0
+    total_probes = 0
+    for a_w, b_w in unmatching_probes:
+        gens = []
+        for _ in range(10):
+            g = model.generate(a_w, b_w, char_to_id, char_vocab, temperature=0.85, top_k=8)
+            gens.append(g)
+            total_probes += 1
+            if g not in known_set and g != a_w and g != b_w and len(g) >= 3:
+                novel_count += 1
         sample_generations[f"{a_w}+{b_w}"] = gens
-        print(f"Sampled ({a_w}, {b_w}) -> {gens}")
+        print(f"Unmatching ({a_w}, {b_w}) -> {gens[:6]}")
+
+    novelty_rate = round(novel_count / max(1, total_probes), 4)
+    print(f"Matching checks: {matching_checks}")
+    print(f"Raw unmatching novelty rate: {novelty_rate*100:.1f}% ({novel_count}/{total_probes})")
 
     param_count = sum(p.numel() for p in model.parameters())
     metrics = {
-        "experiment": "v2_char_gen_regularized",
+        "experiment": "v3_char_rule_learner",
         "device": str(device),
         "num_params": param_count,
         "num_train_pairs": len(pairs),
-        "final_loss": round(final_loss, 4),
-        "char_token_accuracy": round(token_acc, 4),
         "epochs_run": epochs,
-        "history": history,
+        "matching_checks": matching_checks,
+        "unmatching_novelty_rate": novelty_rate,
         "sample_generations": sample_generations,
+        "history": history,
     }
 
     metadata = {
-        "format": "slorp-char-gen-v2",
+        "format": "slorp-char-gen-v3",
         "arch": json.dumps(
             {
                 "char_vocab_size": len(char_vocab),
@@ -499,6 +704,7 @@ def train_v2_generative(
             }
         ),
         "char_vocab": json.dumps(char_vocab),
+        "known_words": json.dumps(known_words),
         "triplets": json.dumps([t["words"] for t in triplets]),
         "ds_summary": json.dumps(
             {
@@ -511,13 +717,13 @@ def train_v2_generative(
 
     save_safetensors_portable(model.state_dict(), metadata, model_path)
     file_size = model_path.stat().st_size
-    print(f"Saved v2 model to '{model_path}' ({file_size:,} bytes, {param_count:,} params).")
+    print(f"Saved v3 model to '{model_path}' ({file_size:,} bytes, {param_count:,} params).")
     return metrics
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Colab-only data science + v2 generative char-level DNN training."
+        description="Colab-only data science + v3 rule-learning CharGRU training."
     )
     parser.add_argument(
         "--yaml", type=Path, default=Path("third_options_so_far.yaml")
@@ -528,8 +734,8 @@ def main() -> None:
         type=Path,
         default=Path("model/third_option_model.safetensors"),
     )
-    parser.add_argument("--epochs", type=int, default=240)
-    parser.add_argument("--lr", type=float, default=4e-3)
+    parser.add_argument("--epochs", type=int, default=360)
+    parser.add_argument("--lr", type=float, default=3e-3)
     args, _ = parser.parse_known_args()
 
     triplets = parse_triplets_yaml(args.yaml)
@@ -540,8 +746,8 @@ def main() -> None:
     ds_report = run_data_science_analysis(args.data_dir)
     print(json.dumps(ds_report, indent=2))
 
-    print("\n=== Experiment 2 (v2): Regularized Autoregressive Char Generator ===")
-    metrics = train_v2_generative(
+    print("\n=== Experiment 3 (v3): Rule-Learning Char Generator ===")
+    metrics = train_v3_rule_learner(
         pairs=bundle["pairs"],
         vocab=bundle["vocab"],
         triplets=triplets,

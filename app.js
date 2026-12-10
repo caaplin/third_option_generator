@@ -22,7 +22,7 @@ function runPrediction() {
     return;
   }
 
-  const out = engine.predict(a, b, { temperature: 0.85, topK: 5 });
+  const out = engine.predict(a, b, { temperature: 0.85, topK: 8 });
   el.resultWord.textContent = out.inventedWord || "-";
 }
 
@@ -55,11 +55,11 @@ async function init() {
     const res = await fetch(DEFAULT_MODEL_URL);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const buf = await res.arrayBuffer();
-    loadBuffer(buf, "CharGRU v2");
+    loadBuffer(buf, "CharGRU v3");
   } catch (err) {
     el.runBtn.disabled = true;
     el.resultWord.textContent = "-";
-    el.statusText.textContent = `Awaiting v2 model (${err.message})`;
+    el.statusText.textContent = `Awaiting v3 model (${err.message})`;
   }
 }
 

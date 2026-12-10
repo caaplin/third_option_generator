@@ -144,9 +144,12 @@ export class SlorpInferenceEngine {
     this.tensors = parsed.tensors;
     this.rawMetadata = parsed.metadata;
 
-    if (this.rawMetadata.format !== "slorp-char-gen-v2") {
+    if (
+      this.rawMetadata.format !== "slorp-char-gen-v3" &&
+      this.rawMetadata.format !== "slorp-char-gen-v2"
+    ) {
       throw new Error(
-        `Model format '${this.rawMetadata.format || "v1"}' is not v2. Re-run ./scripts/run_in_colab.sh to export slorp-char-gen-v2.`
+        `Model format '${this.rawMetadata.format || "v1"}' is unsupported. Re-run ./scripts/run_in_colab.sh to export slorp-char-gen-v3.`
       );
     }
 
@@ -263,7 +266,7 @@ export class SlorpInferenceEngine {
     return chars.join("");
   }
 
-  predict(wordA, wordB, { temperature = 0.85, topK = 5 } = {}) {
+  predict(wordA, wordB, { temperature = 0.85, topK = 8 } = {}) {
     const cleanA = String(wordA || "").trim().toLowerCase();
     const cleanB = String(wordB || "").trim().toLowerCase();
     const ctx = this.buildContext(cleanA, cleanB);
